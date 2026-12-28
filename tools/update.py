@@ -6,8 +6,10 @@ Needs Node.js and Pillow (pip install pillow). Writes data/*.js and img/. Adds a
 """
 import base64
 import collections
+import difflib
 import glob
 import io
+import itertools
 import json
 import os
 import re
@@ -68,18 +70,116 @@ def merge_levels(texts):
     texts = [t for t in texts if t]
     if len(set(texts)) <= 1:
         return texts[0] if texts else ''
-    split = [re.findall(r'\d+(?:[.,]\d+)*|[^\d]+', t) for t in texts]
+    code = r'\|c[0-9a-f]{8}'   # kept whole, so its digits never join the number after it
+    split = [re.findall(rf'{code}|\d+(?:[.,]\d+)*|(?:(?!{code})\D)+', t, re.I) for t in texts]
     if len({len(s) for s in split}) != 1:
         return texts[0]
     out = []
     for column in zip(*split):
-        if len(set(column)) == 1:
+        if len(set(column)) == 1 or all(re.fullmatch(code, c, re.I) for c in column):
             out.append(column[0])
         elif all(c[0].isdigit() for c in column):
             out.append('/'.join(column))
         else:
             return texts[0]
     return ''.join(out)
+
+
+def plain_numbers(line):
+    """The numbers in a tooltip line, without the digits of its colour codes"""
+    return [t for t in re.findall(r'\|c[0-9a-f]{8}|\d+(?:[.,]\d+)*', line, re.I) if t[0] != '|']
+
+
+def with_numbers(line, values):
+    values = iter(values)
+    return re.sub(r'\|c[0-9a-f]{8}|\d+(?:[.,]\d+)*', lambda m: m[0] if m[0][0] == '|' else next(values), line, flags=re.I)
+
+
+def merge_tooltips(texts):
+    """merge_levels for tooltips whose wording also differs between levels. Works line by line: each line keeps its
+    most common wording with 1/2/3 for the numbers, and what only some levels have is marked with those levels.
+    Returns '' when the levels are unrelated texts, as with switches whose "levels" are modes."""
+    texts = [t for t in texts if t]
+    merged = merge_levels(texts)
+    if len(set(texts)) <= 1 or merged != texts[0]:
+        return merged
+    count = len(texts)
+
+    def own(line, level):
+        """Some levels list the values of all levels (4/5/6/7/8); this keeps the one for this level"""
+        return re.sub(r'(?<![\d./])\d+(?:\.\d+)?(?:/\d+(?:\.\d+)?){%d}(?![\d/])' % (count - 1),
+                      lambda m: m[0].split('/')[level], line)
+
+    def words(line):
+        return re.findall(r'[^\W\d_]+', strip_codes(line).lower())
+
+    def alike(a, b):
+        a, b = words(a), words(b)
+        same_label = a[:1] == b[:1] and max(len(a), len(b)) < 8
+        return difflib.SequenceMatcher(None, a, b).ratio() + (0.2 if same_label else 0)
+    def lines(text):
+        """A colour code alone on a line colours what follows, so it moves to the start of the next line"""
+        out, codes = [], ''
+        for ln in tidy(text).split('\n'):
+            if strip_codes(ln):
+                out.append(codes + ln)
+                codes = ''
+            else:
+                codes += ln.strip()
+                out.append('')
+        return out
+
+    def only(line, levels):
+        """Marks a line as true for some levels: "Range (level 5): 900", or "Level 5: ..." before a sentence"""
+        levels = '/'.join(str(n + 1) for n in levels)
+        code, rest = re.match(r'((?:\|c[0-9a-f]{8}|\|r|[ •])*)(.*)', line, re.I).groups()
+        label = re.match(r'([^:.|]{2,42}):\s*\S', rest)
+        return code + (f'{label[1]} (level {levels}){rest[len(label[1]):]}' if label else f'Level {levels}: {rest}')
+    pages = [[own(ln, n) for ln in lines(t)] for n, t in enumerate(texts)]
+    shapes = [[' '.join(words(ln)) for ln in page] for page in pages]
+    base = max(range(count), key=lambda n: (shapes.count(shapes[n]), len(pages[n]), -n))
+    if any(difflib.SequenceMatcher(None, words(a), words(b)).ratio() < 0.66 for a, b in itertools.combinations(texts, 2)):
+        return ''
+    rows = [{base: ln} for ln in pages[base]]
+    for n, page in enumerate(pages):
+        if n == base:
+            continue
+        at, extra = -1, []
+        for ln in page:
+            if not ln:
+                continue
+            free = [r for r in range(len(rows)) if n not in rows[r] and any(rows[r].values())]
+            best = max(free, key=lambda r: max(alike(ln, x) for x in rows[r].values()), default=None)
+            if best is not None and max(alike(ln, x) for x in rows[best].values()) >= 0.6:
+                rows[best][n] = ln
+                at = best
+            else:
+                at += 1
+                extra.append({n: ln})
+                rows.insert(at, extra[-1])
+        # One line left over on both sides is the same line under another label (Lifespan / Duration of life)
+        left = [x for x in rows if x.get(base) and n not in x]
+        if len(extra) == len(left) == 1 and len(words(extra[0][n])) < 8 \
+                and len(plain_numbers(extra[0][n])) == len(plain_numbers(left[0][base])) > 0:
+            left[0][n] = extra[0][n]
+            rows = [x for x in rows if x is not extra[0]]
+    out = []
+    for row in rows:
+        groups = collections.defaultdict(list)   # levels whose line has the same amount of numbers
+        for n in sorted(row):
+            groups[len(plain_numbers(row[n]))].append(n)
+        main = max(groups.values(), key=lambda g: (len(g), base in g))
+        for g in sorted(groups.values(), key=lambda g: g is not main):
+            wording = collections.Counter(' '.join(words(row[n])) for n in g).most_common(1)[0][0]
+            line = next(row[n] for n in g if ' '.join(words(row[n])) == wording)
+            columns = list(zip(*(plain_numbers(row[n]) for n in g)))
+            same = all(len(set(c)) == 1 for c in columns)
+            line = with_numbers(line, [c[0] if len(set(c)) == 1 else '/'.join(c) for c in columns])
+            # A line one level forgot to repeat still holds when its numbers never change
+            if line.strip() and not (g is main and (len(g) == count or same and len(g) >= count - 1)):
+                line = only(line, g)
+            out.append(line)
+    return '\n'.join(out)
 
 
 def num(v, default=0):
@@ -208,17 +308,20 @@ class Map:
         en, data, mods = self.en['A'], self.abil_data.get(i, {}), self.abil_mods.get(i, {})
         levels = num(mods.get(('alev', 0), data.get('levels')), 1) or 1
 
-        def pick(field, raw):
+        def pick(field, raw, merge=merge_levels, limit=None):
             """English text for a tooltip field (merged over levels), else the map's own"""
             e = en.get((i, field), {})
             vals = [e[k] for k in sorted(e)] or split_values(prof.get(raw, ''))
-            return merge_levels([v for v in vals if v.strip() and v != 'Default String'])
+            return merge([v for v in vals[:limit] if v.strip() and v != 'Default String'])
 
-        learn, normal = pick(3, 'researchubertip'), pick(1, 'ubertip')
-        text = learn or normal
-        # Some learn tooltips are only a stub or still Russian while the normal one is complete
-        if normal and (CYRILLIC.search(strip_codes(learn)) and not CYRILLIC.search(strip_codes(normal))):
-            text = normal
+        # The learn tooltip is often outdated or copied from another ability, so the one shown on the button in
+        # play comes first. The learn tooltip only fills in when that one is missing, a placeholder or still Russian.
+        learn, text = pick(3, 'researchubertip'), pick(1, 'ubertip', merge_tooltips, levels)
+        if not text and not learn:
+            text = pick(1, 'ubertip')
+        shown = strip_codes(text)
+        if learn and (not re.search(r'[^\W\d_]', shown) or CYRILLIC.search(shown) and not CYRILLIC.search(strip_codes(learn))):
+            text = learn
         tip = strip_codes(merge_levels([pick(0, 'tip')]) or '')
         name = split_values(prof.get('name', ''))
         name = strip_codes(name[0]) if name else ''
