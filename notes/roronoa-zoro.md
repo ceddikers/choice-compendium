@@ -1,0 +1,7 @@
+<!-- Notes for Roronoa Zoro. Write under any heading; lines starting with "- " become bullet points. -->
+
+## Tips
+
+## Combos
+
+## Matchups
