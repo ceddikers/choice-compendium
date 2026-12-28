@@ -331,6 +331,16 @@ OVERRIDES = {
 HIDDEN_SLOTS = {200, 208}   # in the script but never offered in the tavern
 
 
+def archives(wc3):
+    """The archives with pictures and models, in the order the game searches them"""
+    miles = os.path.join(wc3, 'redist', 'miles')
+    packs = [os.path.join(miles, f) for f in os.listdir(miles) if f.lower().endswith('.mix')
+             and not re.search('sound|music', f, re.I)]
+    # The Choice packs come first ([[[[[ sorts before [[[[), then the game's own archives
+    packs.sort(key=lambda p: -os.path.basename(p).count('['))
+    return packs + [os.path.join(wc3, f) for f in ('War3Patch.mpq', 'War3x.mpq', 'war3.mpq')]
+
+
 class Icons:
     """Extracts, converts and names icons; the same source image is stored once"""
 
@@ -344,15 +354,10 @@ class Icons:
         lst = os.path.join(work, 'icons.txt')
         with open(lst, 'w', encoding='utf-8') as f:
             f.write('\n'.join(sorted(names)))
-        miles = os.path.join(wc3, 'redist', 'miles')
-        archives = [os.path.join(miles, f) for f in os.listdir(miles) if f.lower().endswith('.mix')
-                    and not re.search('sound|music', f, re.I)]
-        # The game searches the Choice packs first ([[[[[ sorts before [[[[), then its own archives
-        archives.sort(key=lambda p: -os.path.basename(p).count('['))
-        archives += [os.path.join(wc3, f) for f in ('War3Patch.mpq', 'War3x.mpq', 'war3.mpq')]
-        self.dirs = [os.path.join(self.raw, str(n)) for n in range(len(archives))]
-        jobs = [subprocess.Popen(['node', os.path.join(HERE, 'unpack.js'), 'icons', a, lst, d])
-                for a, d in zip(archives, self.dirs)]
+        sources = archives(wc3)
+        self.dirs = [os.path.join(self.raw, str(n)) for n in range(len(sources))]
+        jobs = [subprocess.Popen(['node', os.path.join(HERE, 'unpack.js'), 'files', a, lst, d])
+                for a, d in zip(sources, self.dirs)]
         if any([j.wait() for j in jobs]):
             raise SystemExit('icon extraction failed')
         self.used, self.missing = {}, set()

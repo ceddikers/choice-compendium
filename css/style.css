@@ -239,6 +239,27 @@ dialog::backdrop { background: #050c12b8; }
 .item-info img { border-radius: 6px; flex: none; }
 .item-info p + p { margin-top: 6px; }
 
+/* ---- 3D model window ---- */
+.show-model { margin-top: 10px; }
+dialog.viewer-dialog { width: min(1180px, calc(100vw - 24px)); }
+.viewer { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 14px; height: min(70vh, 640px); }
+.viewer-stage { position: relative; background: #132939; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.viewer canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.viewer canvas:active { cursor: grabbing; }
+.viewer canvas:focus-visible { outline-offset: -3px; }
+.viewer-note { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: var(--muted); pointer-events: none; }
+.viewer-note[hidden] { display: none; }
+.viewer-tools { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; }
+.viewer-side { display: flex; flex-direction: column; min-height: 0; }
+.viewer-side h3 { margin: 0 0 8px; }
+#anim-find { width: 100%; margin-bottom: 8px; }
+.viewer-list [hidden] { display: none; }
+.viewer-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; overscroll-behavior: contain; }
+.viewer-list button { text-align: left; background: var(--raised); color: var(--text); border: 1px solid transparent; border-radius: 5px; padding: 5px 10px; font: inherit; font-size: .9rem; cursor: pointer; flex: none; }
+.viewer-list button:hover { border-color: #5b86a6; }
+.viewer-list button[aria-pressed="true"] { background: var(--gold); color: #1c1503; font-weight: 600; }
+.viewer + .hint { margin-top: 10px; }
+
 /* ---- smaller screens ---- */
 @media (max-width: 1000px) {
   .hero-cols { grid-template-columns: minmax(0, 1fr); }
@@ -263,5 +284,7 @@ dialog::backdrop { background: #050c12b8; }
   .hint { display: none; }
   #pool-list { padding: 0 12px 12px; min-height: 90px; }
   .selection { bottom: 10px; width: calc(100vw - 16px); }
+  .viewer { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: min(74vh, 640px); }
+  .viewer-list { flex-direction: row; flex-wrap: wrap; max-height: 104px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -13,6 +13,7 @@ every ability does, and all the items.
 - **Copy share link:** the link holds the whole list. Whoever opens it can change it and keep their own copy.
 - **Characters:** stats, abilities, other forms, recommended items and player notes. Search works on names and on
   effects such as "stun" or "invisible".
+- **3D models:** press **Show 3D model** on a character's page to turn them around, zoom in and play their animations.
 - **Items:** prices, effects, recipes and who uses them.
 
 Lists are saved in your own browser. There are no accounts.
@@ -34,18 +35,19 @@ You need Python with Pillow (`pip install pillow`), Node.js and the Warcraft III
 
 ```
 python tools/update.py "<Warcraft III>\Maps\Download\<Choice map>.w3x" "<Warcraft III>"
+python tools/models.py "<Warcraft III>\Maps\Download\<Choice map>.w3x" "<Warcraft III>"
 ```
 
-This rebuilds `data/` and `img/` from the map, and leaves your notes alone. Check that everything still fits together
-with:
+The first rebuilds `data/` and `img/` from the map, and leaves your notes alone. The second rebuilds the 3D models in
+`models/`. Check that everything still fits together with:
 
 ```
-node --test tests/core.test.js
+node --test tests/core.test.js tests/model.test.js
 ```
 
 ## Credits
 
-This is a fan project and isn't made by the map's authors. Character texts and icons come from the map; the characters
+This is a fan project and isn't made by the map's authors. Character texts, icons and 3D models come from the map; the characters
 belong to their original creators.
 
 - **Choice Battle:** original author Vadik29, current author PinkieNecro/DBFag ([vk.com/opchoice](https://vk.com/opchoice))

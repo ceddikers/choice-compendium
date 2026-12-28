@@ -60,7 +60,8 @@ const Characters = (() => {
       <nav class="around"><a href="#/characters">All characters</a><span class="gap"></span><a href="#/c/${prev.slug}">← ${esc(prev.name)}</a><a href="#/c/${next.slug}">${esc(next.name)} →</a></nav>
       <header>${UI.portrait(h, 'big')}<div><h1>${esc(h.name)}</h1>
         <p class="sub">${[h.title !== h.name && h.title, h.series, Data.ATTR[h.attr]].filter(Boolean).map(esc).join(' · ')}</p>
-        <p class="roles">${h.roles.map((r) => `<span>${esc(r)}</span>`).join('')}</p></div>
+        <p class="roles">${h.roles.map((r) => `<span>${esc(r)}</span>`).join('')}</p>
+        <button type="button" class="btn small show-model" id="show-model">Show 3D model</button></div>
         <div class="rank" id="rank"></div></header>
       ${h.about ? `<p class="about">${Core.gameText(h.about)}</p>` : ''}
       <dl class="stats">${cell('Strength', grow(s.str), h.attr === 'STR' ? 'main STR' : '')}${cell('Agility', grow(s.agi), h.attr === 'AGI' ? 'main AGI' : '')}${cell('Intelligence', grow(s.int), h.attr === 'INT' ? 'main INT' : '')}
@@ -73,6 +74,7 @@ const Characters = (() => {
           ${Object.entries(h.builds).map(([label, ids]) => `<h3>${esc(label)}</h3><div class="build">${ids.map(Items.button).join('')}</div>`).join('')}
           <p class="muted">From the guides built into the map.</p></section>
       </aside></div></article>`;
+    $('#show-model', el).addEventListener('click', () => Viewer.open(h));
     paintRank(el, h);
     loadNotes($('#notes', el), file);
   }
